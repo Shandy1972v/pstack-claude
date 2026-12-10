@@ -64,18 +64,36 @@ describe("declared obligations", () => {
   // A fact nothing in this repository establishes is declared unknown, and
   // generate.mjs --check prints each one. Adding one is a decision: it lands
   // here by name.
-  test("fails when a wakeUp entry is missing condition or evidence on a stampWakeUp runtime", () => {
-    const codex = row("Codex");
-    const stripped = codex.wakeUp.map((entry, i) => (i === 0 ? { when: entry.when, answer: entry.answer } : entry));
-    expect(faultsOf("Codex", { wakeUp: stripped })).toEqual([
-      `Codex: wakeUp (${codex.wakeUp[0].when}) must declare condition and evidence when stampWakeUp is enabled`,
+  const stamped = OBLIGED.filter((subject) => subject.stampWakeUp);
+
+  test.each(stamped.map((subject) => [subject.name]))("%s: fails when a wakeUp entry is missing condition or evidence", (name) => {
+    const subject = row(name);
+    const noConditionOrEvidence = subject.wakeUp.map((entry, i) =>
+      i === 0 ? { when: entry.when, answer: entry.answer, ...(entry.why ? { why: entry.why } : {}) } : entry,
+    );
+    expect(faultsOf(name, { wakeUp: noConditionOrEvidence })).toEqual([
+      `${name}: wakeUp (${subject.wakeUp[0].when}) must declare condition and evidence when stampWakeUp is enabled`,
+    ]);
+
+    const noEvidence = subject.wakeUp.map((entry, i) =>
+      i === 0 ? { when: entry.when, answer: entry.answer, condition: "c", ...(entry.why ? { why: entry.why } : {}) } : entry,
+    );
+    expect(faultsOf(name, { wakeUp: noEvidence })).toEqual([
+      `${name}: wakeUp (${subject.wakeUp[0].when}) must declare condition and evidence when stampWakeUp is enabled`,
+    ]);
+
+    const noCondition = subject.wakeUp.map((entry, i) =>
+      i === 0 ? { when: entry.when, answer: entry.answer, evidence: "e", ...(entry.why ? { why: entry.why } : {}) } : entry,
+    );
+    expect(faultsOf(name, { wakeUp: noCondition })).toEqual([
+      `${name}: wakeUp (${subject.wakeUp[0].when}) must declare condition and evidence when stampWakeUp is enabled`,
     ]);
   });
 
-  test("stamped wake-up verdicts must match the declared conditions", () => {
-    const codex = row("Codex");
-    const wakeUp = codex.wakeUp.map((entry, i) => i === 0 ? { ...entry, condition: "a changed condition" } : entry);
-    expect(faultsOf("Codex", { wakeUp })).toEqual([
+  test.each(stamped.map((subject) => [subject.name]))("%s: stamped wake-up verdicts must match the declared conditions", (name) => {
+    const subject = row(name);
+    const wakeUp = subject.wakeUp.map((entry, i) => i === 0 ? { ...entry, condition: "a changed condition" } : entry);
+    expect(faultsOf(name, { wakeUp })).toEqual([
       expect.stringContaining("Wake-up verdicts are stale"),
     ]);
   });

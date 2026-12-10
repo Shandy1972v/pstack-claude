@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { loadLeadLines, loadModels, noteSkills, section } from "../tools/generate.mjs";
+import { loadLeadLines, loadModels, noteSkills, section, subSection } from "../tools/generate.mjs";
 import { agyModelNamesSection, roleSkills, RUNTIMES } from "../tools/runtimes.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -58,6 +58,62 @@ describe("agy-tools.md task tracking", () => {
     expect(row).toContain("`update_steps`");
     expect(row).toContain("`todo.md` checklist");
     expect(row).toContain("with the playbook steps verbatim and each `skip: <reason>` line");
+  });
+});
+
+describe("agy-tools.md schedule wake-up", () => {
+  const lines = mapping.split("\n");
+  const firstHeadingIdx = lines.findIndex((line) => line.startsWith("## "));
+  const preamble = lines.slice(0, firstHeadingIdx).join("\n");
+  const loopRow = lines.find((line) => line.startsWith("| `loop` "));
+  const scheduleAction = lines.find((line) => line.startsWith("| Schedule a self-paced re-invocation"));
+
+  test("places the unattended-work wake-up rule before the first section and links schedule and loop rows", () => {
+    expect(firstHeadingIdx).toBeGreaterThan(0);
+    expect(preamble).toContain("[overnight recipe](../../poteto-help/references/recipes.md#away-and-back)");
+    expect(preamble).toContain("[Autonomous run](../playbooks/autonomous-run.md)");
+    expect(preamble).toContain("[Wake-up verdicts](#wake-up-verdicts)");
+    expect(preamble).toMatch(/without waiting for an approval/i);
+
+    expect(scheduleAction).toContain("[Wake-up verdicts](#wake-up-verdicts)");
+    expect(loopRow).toContain("[Wake-up verdicts](#wake-up-verdicts)");
+    expect(loopRow).toContain("[top of this file](#antigravity-tool-mapping-for-pstack)");
+    expect(loopRow).toContain("`schedule`");
+    expect(loopRow).toContain("`DurationSeconds`");
+    expect(loopRow).toContain("`Prompt`");
+    expect(loopRow).toContain("`TaskId`");
+    expect(loopRow).toContain("`manage_task`");
+    expect(loopRow).toContain('`Action: "kill"`');
+    expect(loopRow).toMatch(/only when[^.]*timer[^.]*armed[^.]*without waiting for an approval/i);
+    expect(loopRow).toMatch(/`run_command`[^)]*`--dangerously-skip-permissions`[^)]*default permissions `agy -p` exited 0 without returning a tool result/i);
+    expect(subSection("Wake-up verdicts")(lines)).not.toBeNull();
+  });
+
+  test("stamps bounded wake-up verdicts requiring approval-free execution from tools/harnesses/agy.mjs", () => {
+    expect(agy.stampWakeUp).toBe(true);
+    const ables = agy.wakeUp.filter((entry) => entry.answer === "able");
+    const unables = agy.wakeUp.filter((entry) => entry.answer === "unable");
+    const unknowns = agy.wakeUp.filter((entry) => entry.answer === "unknown");
+
+    expect(ables.length).toBeGreaterThan(0);
+    for (const entry of ables) {
+      expect(entry.when).toContain("agy -p");
+      expect(entry.when).toContain("non-daemon `DurationSeconds`");
+      expect(entry.condition).toMatch(/only when[^.]*timer is armed[^.]*without waiting for an approval/i);
+      expect(entry.condition).not.toMatch(/even if[^.]*needs? an? approval/i);
+      expect(entry.condition).toMatch(/default permissions[^.]*exited 0 without returning a tool result/i);
+    }
+
+    expect(unables.some((entry) => entry.when.includes("CronExpression") && entry.when.includes("IsDaemon: true"))).toBe(true);
+    expect(
+      unknowns.some(
+        (entry) =>
+          entry.when.includes("daemon `DurationSeconds`") &&
+          entry.when.includes("Desktop") &&
+          entry.when.includes("IDE") &&
+          /unable to wake themselves/i.test(entry.condition),
+      ),
+    ).toBe(true);
   });
 });
 

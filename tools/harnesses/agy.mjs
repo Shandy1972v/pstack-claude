@@ -91,12 +91,32 @@ export default {
   sessionHookOff: { form: "keeps-roles", cases: OFF_CASES, windowsCases: WINDOWS_OFF_CASES },
   wakeUp: [
     {
-      when: "any session",
+      when: "a headless `agy -p` session with a non-daemon `DurationSeconds` timer while the process stays running",
+      answer: "able",
+      condition:
+        "keeps the CLI process alive while idle (`waiting for 1 background task(s)`), delivers each scheduled `Prompt` in a `<SYSTEM_MESSAGE>` to the same conversation when due, chains non-daemon timers across turns, and cancels a pending timer early via `manage_task` (`Action: \"kill\"`) in both default permissions and `--dangerously-skip-permissions`. It is a wake-up only when the timer is armed and every command the next check runs can execute unattended in the current permission mode without waiting for an approval. Under default permissions, a woken turn that called `run_command` (both read-only `git status` and file write `touch`) exited 0 without returning a tool result or completing the woken turn; under `--dangerously-skip-permissions`, `run_command` ran inside the woken turn and completed it.",
+      evidence:
+        "agy CLI 1.5.28 on macOS against a local Gemini loopback stub (stub replies forced the schedule, manage_task, and run_command calls), 2026-12-10 and 2026-12-11",
+    },
+    {
+      when: "an `agy -p` session with `CronExpression` and `IsDaemon: true` across process exit",
+      answer: "unable",
+      condition:
+        "exits after turn 1 and terminates the scheduled daemon task on exit (`terminating 1 daemon task(s) on exit`). Limited to `CronExpression` with `IsDaemon: true` across process exit.",
+      evidence: "agy CLI 1.5.28 on macOS against a local Gemini loopback stub, 2026-12-10",
+    },
+    {
+      when: "any other Antigravity client or daemon mode (daemon `DurationSeconds` across exit, signed-in interactive TUI, wake-up after terminal close, recurring `CronExpression` firing, Desktop, or IDE)",
       answer: "unknown",
-      why: "agy-tools.md does not say whether the `schedule` tool's `Prompt` runs in this session",
-      stated: "so count the session as unable to wake itself",
+      why:
+        "daemon DurationSeconds across exit, signed-in interactive TUI end to end, wake-up after terminal close, recurring CronExpression firing past the 5-minute tick, and Desktop or IDE sessions have not been verified end to end",
+      condition:
+        "Count these sessions as unable to wake themselves after the turn ends. An unsigned-in `agy -i` PTY with pre-seeded `onboarding.json` delivered a non-daemon `DurationSeconds` callback while open (trust modal visible), and a non-daemon 20-second `CronExpression` probe timed out before the 5-minute tick; neither establishes end-to-end support.",
+      evidence:
+        "agy CLI 1.5.28 stub-provider probes on macOS, 2026-12-10; signed-in TUI, terminal close, recurring firing, daemon DurationSeconds, and Desktop/IDE untested",
     },
   ],
+  stampWakeUp: true,
   skillPreambles: true,
   manifest: `${PLUGIN}/.antigravity-plugin/plugin.json`,
   configureInstall(profile) {

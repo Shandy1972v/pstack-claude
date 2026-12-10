@@ -2,6 +2,8 @@
 
 The Antigravity CLI (`agy`) loads the native pstack plugin manifest, the skills, and the `SessionStart` hook. Resolve each Claude Code tool, model, and path a pstack skill names here.
 
+When a prompt asks for unattended work, as the [overnight recipe](../../poteto-help/references/recipes.md#away-and-back) does, apply step 2 of [Autonomous run](../playbooks/autonomous-run.md) whichever playbook or skill runs it (`babysit`, Autonomous run, or Autopilot full), whether or not the prompt names `/loop`. Before starting unattended work or handing such a prompt to the user, check [Wake-up verdicts](#wake-up-verdicts) for whether this session can wake itself and run the next check without waiting for an approval.
+
 ## Tool actions
 
 | pstack / Claude action | Antigravity equivalent |
@@ -20,7 +22,7 @@ The Antigravity CLI (`agy`) loads the native pstack plugin manifest, the skills,
 | List or stop subagents | `manage_subagents` with `Action: "list"`, `"kill"`, or `"kill_all"` and `ConversationIds` |
 | Track tasks (the todolist; `TaskCreate` / `TaskUpdate`, or `TodoWrite` on Claude Code) | `update_steps` with the whole `steps` list, each with a `title` and a `status` (`pending`, `in_progress`, `done`, `skipped`, `failed`); a skipped step keeps its place with status `skipped`. It takes at most 12 steps with titles of 2 to 6 words, so give it that short plan, and keep the uncommitted `todo.md` checklist poteto-mode describes as well (`.audit/<task-slug>.todo.md` when sessions share a checkout), with the playbook steps verbatim and each `skip: <reason>` line. |
 | Ask the human a fixed-choice question (`AskUserQuestion`) | `ask_question` with `questions` (`question`, `options`, `is_multi_select`) |
-| Schedule a self-paced re-invocation (`ScheduleWakeup`, the `loop` skill) | `schedule` with `DurationSeconds` (one-shot timer) or `CronExpression` (recurring schedule) and `Prompt` |
+| Schedule a self-paced re-invocation (`ScheduleWakeup`, the `loop` skill) | `schedule` with `DurationSeconds` (one-shot timer) or `CronExpression` (recurring schedule) and `Prompt`; see [Wake-up verdicts](#wake-up-verdicts) for when a session can wake itself after the turn ends. |
 | Call an MCP tool (`mcp__<server>__<tool>`) | Call the MCP tool directly as declared in the session's tool list |
 | Search Claude Code transcripts under `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/` | Read Antigravity transcripts under `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` (or `antigravity` / `antigravity-ide` under `~/.gemini/`). Do not read Claude Code's projects directory. |
 
@@ -62,9 +64,19 @@ The [driver policy](../SKILL.md#non-negotiables) selects the app driver. For ski
 | `run` (drive a CLI/TUI to see a change work) | Run the app yourself via `run_command` and observe the real output. |
 | Project UI driver | Use the project's verification skill under `.agents/skills/` or `.claude/skills/`, or drive the UI with browser/CLI tools. |
 | `plugin-dev:skill-development` (Claude's SKILL.md authoring guidance) | Read Antigravity's built-in `agy-customizations` skill (`docs/skills.md`). Keep `name` plus `description` frontmatter and progressive disclosure under 24 KB per `SKILL.md`. |
-| `loop` (recurring/self-paced re-invocation, used by `babysit`) | Use the `schedule` tool with `DurationSeconds` or `CronExpression`. Nothing here shows that a scheduled `Prompt` returns to this session after the turn ends, so count the session as unable to wake itself. |
+| `loop` (recurring/self-paced re-invocation, used by `babysit`) | Use the `schedule` tool and check [Wake-up verdicts](#wake-up-verdicts) for whether this session can wake itself after the turn ends. In a running `agy -p` session, count the session as able to wake itself only when a non-daemon `DurationSeconds` timer with `Prompt` is armed and every command the next check runs can execute unattended in the current permission mode without waiting for an approval (for example, `run_command` inside a woken turn ran under `--dangerously-skip-permissions`, while under default permissions `agy -p` exited 0 without returning a tool result or completing the woken turn). Chain a new non-daemon timer when another check is due, and cancel a pending timer early by passing its `TaskId` to `manage_task` (`Action: "kill"`). When any condition does not hold, or in any other Antigravity client or daemon mode, count the session as unable to wake itself, report the limit before starting unattended work, and run active-turn work only. Any prompt asking for unattended work, with or without `/loop`, follows the rule at the [top of this file](#antigravity-tool-mapping-for-pstack). |
 
 Project skills, the ones `create-verification-skill` writes under `.claude/skills/`, load from `.agents/skills/` (or `.claude/skills/` when registered) in the workspace.
+
+### Wake-up verdicts
+
+Stamped from `tools/harnesses/agy.mjs` (edit there, rerun `tools/generate.mjs`). Unknown or unverified client modes count as unable to wake themselves after the turn ends; run active-turn work only.
+
+| Client / session | Wake-up verdict | Conditions and evidence |
+| --- | --- | --- |
+| a headless `agy -p` session with a non-daemon `DurationSeconds` timer while the process stays running | able (conditional) | keeps the CLI process alive while idle (`waiting for 1 background task(s)`), delivers each scheduled `Prompt` in a `<SYSTEM_MESSAGE>` to the same conversation when due, chains non-daemon timers across turns, and cancels a pending timer early via `manage_task` (`Action: "kill"`) in both default permissions and `--dangerously-skip-permissions`. It is a wake-up only when the timer is armed and every command the next check runs can execute unattended in the current permission mode without waiting for an approval. Under default permissions, a woken turn that called `run_command` (both read-only `git status` and file write `touch`) exited 0 without returning a tool result or completing the woken turn; under `--dangerously-skip-permissions`, `run_command` ran inside the woken turn and completed it. *(evidence: agy CLI 1.5.28 on macOS against a local Gemini loopback stub (stub replies forced the schedule, manage_task, and run_command calls), 2026-12-10 and 2026-12-11)* |
+| an `agy -p` session with `CronExpression` and `IsDaemon: true` across process exit | unable | exits after turn 1 and terminates the scheduled daemon task on exit (`terminating 1 daemon task(s) on exit`). Limited to `CronExpression` with `IsDaemon: true` across process exit. *(evidence: agy CLI 1.5.28 on macOS against a local Gemini loopback stub, 2026-12-10)* |
+| any other Antigravity client or daemon mode (daemon `DurationSeconds` across exit, signed-in interactive TUI, wake-up after terminal close, recurring `CronExpression` firing, Desktop, or IDE) | unknown (treat as unable) | Count these sessions as unable to wake themselves after the turn ends. An unsigned-in `agy -i` PTY with pre-seeded `onboarding.json` delivered a non-daemon `DurationSeconds` callback while open (trust modal visible), and a non-daemon 20-second `CronExpression` probe timed out before the 5-minute tick; neither establishes end-to-end support. *(evidence: agy CLI 1.5.28 stub-provider probes on macOS, 2026-12-10; signed-in TUI, terminal close, recurring firing, daemon DurationSeconds, and Desktop/IDE untested)* |
 
 ## Per-skill notes
 
