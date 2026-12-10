@@ -1,8 +1,8 @@
 {
   "id": "agy",
   "runtime": "Antigravity",
-  "version": "1.5.25",
-  "probed": "2026-12-05",
+  "version": "1.5.28",
+  "probed": "2026-12-11",
   "variants": [
     "default"
   ],
@@ -191,5 +191,6 @@
         "Path"
       ]
     }
-  }
+  },
+  "variantSchemas": {}
 }

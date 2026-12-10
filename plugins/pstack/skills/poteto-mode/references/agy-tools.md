@@ -60,11 +60,11 @@ The [driver policy](../SKILL.md#non-negotiables) selects the app driver. For ski
 | Skill or driver named in pstack | On Antigravity |
 |---------------------------------|----------------|
 | `run` (drive a CLI/TUI to see a change work) | Run the app yourself via `run_command` and observe the real output. |
-| Project UI driver | Use the project's verification skill under `.agents/skills/` or `.claude/skills/`, or drive the UI with browser/CLI tools. |
+| Project UI driver | Use the project's verification skill under `.agents/skills/`, or under `.claude/skills/` when it is registered in `.agents/skills.json` for catalog discovery (or opened directly by known path), or drive the UI with browser/CLI tools. |
 | `plugin-dev:skill-development` (Claude's SKILL.md authoring guidance) | Read Antigravity's built-in `agy-customizations` skill (`docs/skills.md`). Keep `name` plus `description` frontmatter and progressive disclosure under 24 KB per `SKILL.md`. |
 | `loop` (recurring/self-paced re-invocation, used by `babysit`) | Use the `schedule` tool with `DurationSeconds` or `CronExpression`. Nothing here shows that a scheduled `Prompt` returns to this session after the turn ends, so count the session as unable to wake itself. |
 
-Project skills, the ones `create-verification-skill` writes under `.claude/skills/`, load from `.agents/skills/` (or `.claude/skills/` when registered) in the workspace.
+In Antigravity CLI (`agy 1.5.28 -p`), automatic catalog discovery loads project skills from `.agents/skills/` in the working directory and ancestor directories observed through the repository root. It also loads skill directories listed under `entries[].path` in `.agents/skills.json`, including `.claude/skills/` only when registered there; unregistered `.claude/skills/` does not load into the catalog. This matches `create-verification-skill` writing `.agents/skills/verify/` at the repository root or in the touched monorepo package directory, though starting at the repository root was not tested for downward discovery into nested packages. Personal skills load from `~/.gemini/config/skills/` or `~/.agents/skills/`. Opening a known `SKILL.md` path directly with `read_file` does not depend on catalog registration.
 
 ## Per-skill notes
 
@@ -101,4 +101,4 @@ Use `run_command` to run the scripts under `skills/poteto-mode/scripts/`. The `w
 
 ## Instructions file
 
-Where a pstack skill says "your instructions file", on Antigravity that is `AGENTS.md` or `GEMINI.md` in the workspace, or `~/.gemini/config/AGENTS.md` globally. On Claude Code it is `CLAUDE.md`.
+Where a pstack skill says "your instructions file", on Antigravity that is `AGENTS.md` or `GEMINI.md` in the workspace, or `~/.gemini/config/AGENTS.md` or `~/.gemini/config/GEMINI.md` globally. In Antigravity CLI (`agy 1.5.28 -p`), workspace instructions and `trigger: always_on` rules under `.agents/rules/` load from the working directory and ancestor directories observed through the repository root. Extra rule directories load when listed under `entries[].path` in `.agents/rules.json`. In `agy 1.5.28 -p`, root `CLAUDE.md` and unregistered `.claude/rules/` do not load automatically. On Claude Code it is `CLAUDE.md`.

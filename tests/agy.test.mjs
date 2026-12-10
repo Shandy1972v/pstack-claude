@@ -51,6 +51,45 @@ describe("agy-tools.md Model names", () => {
   });
 });
 
+describe("agy-tools.md rules and skills discovery", () => {
+  const lines = mapping.split("\n");
+  const driverSection = lines.slice(...section("Driver and bundled skills pstack references")(lines));
+  const driverRow = driverSection.find((line) => line.startsWith("| Project UI driver"));
+  const driverProse = driverSection.filter((line) => !line.startsWith("|") && !line.startsWith("#")).join("\n");
+  const notes = lines.slice(...section("Per-skill notes")(lines));
+  const createVerifyRow = notes.find((line) => line.startsWith("| `create-verification-skill` |"));
+  const instructions = lines.slice(...section("Instructions file")(lines)).join("\n");
+
+  test("routes project and personal skill discovery paths and requires registration for .claude/skills/", () => {
+    expect(driverRow).toContain("`.agents/skills/`");
+    expect(driverRow).toMatch(/`\.claude\/skills\/`[^|]*\bwhen\b(?![^|]*\b(?:not|un)registered\b)[^|]*\bregistered in `\.agents\/skills\.json`/i);
+    expect(driverRow).not.toMatch(/`\.claude\/skills\/`[^|]*(?:even when|not registered|unregistered|without registering)/i);
+    expect(createVerifyRow).toContain("`.agents/skills/verify/`");
+    expect(driverProse).toContain("`.agents/skills/verify/`");
+    expect(driverProse).toContain("`.agents/skills/`");
+    expect(driverProse).toContain("`entries[].path`");
+    expect(driverProse).toContain("`.agents/skills.json`");
+    expect(driverProse).toContain("`~/.gemini/config/skills/`");
+    expect(driverProse).toContain("`~/.agents/skills/`");
+    expect(driverProse).toMatch(/ancestor directories[^.]*through the repository root/i);
+    expect(driverProse).toMatch(/unregistered\s+`\.claude\/skills\/`[^.]*does not load/i);
+    expect(driverProse).toMatch(/known\s+`SKILL\.md`\s+path[^.]*`read_file`[^.]*does not depend on catalog registration/i);
+  });
+
+  test("documents Instructions file and always_on rules with CLI non-loading boundary", () => {
+    expect(instructions).toContain("`AGENTS.md`");
+    expect(instructions).toContain("`GEMINI.md`");
+    expect(instructions).toContain("`~/.gemini/config/AGENTS.md`");
+    expect(instructions).toContain("`~/.gemini/config/GEMINI.md`");
+    expect(instructions).toContain("`trigger: always_on`");
+    expect(instructions).toContain("`.agents/rules/`");
+    expect(instructions).toContain("`.agents/rules.json`");
+    expect(instructions).toContain("`entries[].path`");
+    expect(instructions).toMatch(/ancestor directories[^.]*through the repository root/i);
+    expect(instructions).toMatch(/In\s+`agy[^`]*`[^.]*root\s+`CLAUDE\.md`[^.]*unregistered\s+`\.claude\/rules\/`[^.]*do not load/i);
+  });
+});
+
 describe("agy-tools.md task tracking", () => {
   const row = mapping.split("\n").find((line) => line.startsWith("| Track tasks"));
 
