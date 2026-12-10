@@ -22,7 +22,18 @@ The Antigravity CLI (`agy`) loads the native pstack plugin manifest, the skills,
 | Ask the human a fixed-choice question (`AskUserQuestion`) | `ask_question` with `questions` (`question`, `options`, `is_multi_select`) |
 | Schedule a self-paced re-invocation (`ScheduleWakeup`, the `loop` skill) | `schedule` with `DurationSeconds` (one-shot timer) or `CronExpression` (recurring schedule) and `Prompt` |
 | Call an MCP tool (`mcp__<server>__<tool>`) | Call the MCP tool directly as declared in the session's tool list |
-| Search Claude Code transcripts under `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/` | Read Antigravity transcripts under `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` (or `antigravity` / `antigravity-ide` under `~/.gemini/`). Do not read Claude Code's projects directory. |
+| Search Claude Code transcripts under `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/` | Read Antigravity transcripts under `<appDataDir>/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` (`~/.gemini/antigravity-cli/`, `antigravity`, or `antigravity-ide` under `~/.gemini/`), scoped to the current workspace via [Transcripts](#transcripts). Do not read Claude Code's projects directory. |
+
+## Transcripts
+
+Antigravity sets `<appDataDir>` per client (`~/.gemini/antigravity-cli/` for CLI, `~/.gemini/antigravity/` for desktop, or `~/.gemini/antigravity-ide/` for IDE). Child shells in `agy 1.5.28 -p` expose `ANTIGRAVITY_APP_DATA_DIR`. Follow this order in Antigravity CLI (`1.5.28` verified):
+
+1. Open `<appDataDir>/conversation_summaries.db` read-only and query `conversation_summaries` for only `conversation_id`, `workspace_uris`, `last_modified_time`, and `parent_conversation_id`. Never run `SELECT *` or read `preview` or `title`, which can leak chats from unrelated projects.
+2. Filter candidate rows to the requested time window and exclude the current session via `ANTIGRAVITY_CONVERSATION_ID` when exposed. Parse `workspace_uris` and accept a row only when the array is non-empty and every canonical `file://` URI matches the requested workspace. For Git repositories, resolve each URI directory's Git worktree root and accept it only when its canonical worktree root equals the requested worktree's canonical root (a path prefix alone does not prove a match, so a nested independent Git repo such as `/work/app/vendor/other` does not match `/work/app`). Outside Git, accept a canonical `file://` URI only when it equals the requested workspace root or sits beneath it on a path-segment boundary (so `/work/app` does not match `/work/app-old`). Silently exclude rows whose non-empty `workspace_uris` belong entirely to other workspaces. Within the requested time window, skip rows with empty, invalid, unparseable, or mixed (both in-scope and out-of-scope) URIs and report the search as partial.
+3. Open `<appDataDir>/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` only for verified IDs. When a line carries `truncated_fields` or omits tool output needed to verify an answer, read the matching entry in `transcript_full.jsonl` if present; if full evidence is still missing, report the gap. `<appDataDir>/cache/last_conversations.json` records only a single conversation ID per workspace (unverified whether latest in multi-session workspaces) and is not a history index.
+4. When the index is missing, locked, or workspace ownership cannot be established, report history as unavailable or partial across all clients instead of widening the search. Never glob `<appDataDir>/brain/*` or run `agy conversations list` to enumerate candidates.
+
+Session pickup still reads the project checkpoint first and uses this lookup only as its transcript fallback when the checkpoint pointer is missing. Eval candidates run in per-candidate directories, so do not use workspace-URI filtering to select Eval transcripts; match each candidate by the `conversationId` returned by `invoke_subagent` instead, and report evidence as missing when a candidate ID cannot be confirmed.
 
 ## Subagent policy
 
@@ -85,10 +96,10 @@ Most skills need only the tables above. These need one more mapping:
 | `figure-it-out` | Each principle skill it names resolves like any other skill (Tool actions above). |
 | `no-prose` | Load `principle-encode-lessons-in-structure` using the skill lookup in Tool actions. |
 | `typescript-best-practices` | Each principle skill it names resolves like any other skill (Tool actions above). |
-| `recall` | Read Antigravity transcripts under `~/.gemini/antigravity-cli/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` instead of `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/`. |
+| `recall` | Search this workspace's Antigravity transcripts under [Transcripts](#transcripts). Honor the caller's workspace, time window, and current-chat exclusion, and do not read `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/`. |
 | `reflect` | Pass the current session's transcript path (`<appDataDir>/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`) to the transcript reading the skill does. |
 | `show-me-your-work` | Check the log against this session's transcript or context, not a Claude Code transcript. |
-| `automate-me` | Follow the `agy-customizations` skill alongside `unslop`, and write the mode skill under `.agents/skills/` or `~/.gemini/config/skills/`. |
+| `automate-me` | Follow the `agy-customizations` skill alongside `unslop`, and write the mode skill under `.agents/skills/` or `~/.gemini/config/skills/`. Before fanning out history mining, resolve verified workspace conversation IDs and transcript paths in the parent via [Transcripts](#transcripts) and pass only those paths to slice subagents. |
 | `create-verification-skill` | Write the generated skill where Antigravity discovers project skills, `.agents/skills/verify/`, instead of `.claude/skills/verify/`. |
 | `maintain-verification-skill` | The parallel per-feature source readers map to `invoke_subagent` fan-out; the project-local skill lives under `.agents/skills/`. |
 | `create-formal-verification-skill` | Write the generated skill to `.agents/skills/<area>/`, named for the area it verifies. |

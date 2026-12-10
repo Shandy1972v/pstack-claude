@@ -102,3 +102,52 @@ describe("agy-tools.md Subagent policy", () => {
     expect(thermos).not.toContain('"thermo-nuclear-code-quality-review-subagent"');
   });
 });
+
+describe("agy-tools.md Transcripts", () => {
+  const lines = mapping.split("\n");
+  const notes = lines.slice(...section("Per-skill notes")(lines));
+  const recallRow = notes.find((line) => line.startsWith("| `recall` |"));
+  const automateMeRow = notes.find((line) => line.startsWith("| `automate-me` |"));
+  const transcriptAction = lines.find((line) => line.startsWith("| Search Claude Code transcripts"));
+
+  test("links Tool actions, recall, and automate-me to Transcripts and keeps client dir tokens", () => {
+    const range = section("Transcripts")(lines);
+    expect(range).not.toBeNull();
+    expect(transcriptAction).toContain("[Transcripts](#transcripts)");
+    expect(transcriptAction).toContain("`antigravity`");
+    expect(transcriptAction).toContain("`antigravity-ide`");
+    expect(recallRow).toContain("[Transcripts](#transcripts)");
+    expect(recallRow).toContain("${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/");
+    expect(automateMeRow).toContain("[Transcripts](#transcripts)");
+    expect(automateMeRow).toMatch(/resolve verified workspace[^.]*in the parent[^.]*pass only those paths to slice subagents/i);
+  });
+
+  test("enforces metadata column allowlist, workspace filtering before reads, prohibitions, and Eval ID matching", () => {
+    const range = section("Transcripts")(lines);
+    expect(range).not.toBeNull();
+    const transcripts = lines.slice(...range).join("\n");
+
+    const dbIdx = transcripts.search(/`?<appDataDir>\/conversation_summaries\.db`?\s+read-only/);
+    const uriIdx = transcripts.search(/`workspace_uris`[\s\S]{0,160}non-empty[\s\S]{0,160}every[\s\S]{0,120}`file:\/\/`/i);
+    const jsonlIdx = transcripts.indexOf("transcript.jsonl");
+    const fullIdx = transcripts.indexOf("transcript_full.jsonl");
+
+    expect(dbIdx).toBeGreaterThan(-1);
+    expect(uriIdx).toBeGreaterThan(dbIdx);
+    expect(jsonlIdx).toBeGreaterThan(uriIdx);
+    expect(fullIdx).toBeGreaterThan(jsonlIdx);
+
+    expect(transcripts).toMatch(/only\s+`conversation_id`,\s+`workspace_uris`,\s+`last_modified_time`,\s+and\s+`parent_conversation_id`/i);
+    expect(transcripts).toMatch(/Never\s+run\s+`SELECT \*`\s+or\s+read\s+`preview`\s+or\s+`title`/i);
+    expect(transcripts).toMatch(/canonical worktree root/i);
+    expect(transcripts).toMatch(/path-segment boundary/i);
+    expect(transcripts).toContain("`ANTIGRAVITY_CONVERSATION_ID`");
+    expect(transcripts).toContain("last_conversations.json");
+    expect(transcripts).toMatch(/exclude rows[\s\S]{0,80}entirely to other workspaces/i);
+    expect(transcripts).toMatch(/Within the requested time window[^.]*empty, invalid, unparseable, or mixed[\s\S]{0,100}partial/i);
+    expect(transcripts).toMatch(/unavailable or partial/i);
+    expect(transcripts).toMatch(/Never glob\s+`<appDataDir>\/brain\/\*`\s+or run\s+`agy conversations list`/);
+    expect(transcripts).toMatch(/Session pickup[\s\S]{0,120}checkpoint first[\s\S]{0,120}transcript fallback/i);
+    expect(transcripts).toMatch(/do not use workspace-URI filtering to select Eval transcripts[\s\S]{0,120}`conversationId`[\s\S]{0,80}`invoke_subagent`/i);
+  });
+});
