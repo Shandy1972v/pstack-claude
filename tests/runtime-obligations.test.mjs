@@ -86,7 +86,6 @@ describe("declared obligations", () => {
       "Muse: reflect",
       "Muse: wakeUp",
       "MiniMax Code: windowsHook",
-      "Antigravity: reflect",
       "Antigravity: wakeUp",
       "Kimi Code CLI: reflect",
       "Kimi Code CLI: wakeUp",

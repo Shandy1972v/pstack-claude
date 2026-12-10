@@ -83,11 +83,7 @@ export default {
       windowsCases: "tests/session-hook-windows.test.mjs",
     },
   ],
-  reflect: {
-    unknown:
-      "agy-tools.md's reflect row names no destination; its general sentence that project skills load from `.agents/skills/` " +
-      "(or `.claude/skills/` when registered) does not say where reflect's copy goes",
-  },
+  reflect: { folder: "`.agents/skills/<skill>/`", stated: "the repository's `.agents/skills/<skill>/` for a project copy" },
   sessionHookOff: { form: "keeps-roles", cases: OFF_CASES, windowsCases: WINDOWS_OFF_CASES },
   wakeUp: [
     {

@@ -52,11 +52,39 @@ describe("reflect's copy destinations", () => {
       "do not copy to or edit through it",
       "`pstack:<skill>`",
     ],
+    Antigravity: [
+      "never edit the installed plugin under `~/.gemini/config/plugins/`",
+      "open-pstack",
+      "shared pstack checkout",
+      "`~/.gemini/config/skills/<skill>/`",
+      "`~/.agents/skills/<skill>/`",
+    ],
   };
   test.each(Object.entries(wording))("%s: the reflect row sends the edited copy to a folder the runtime loads", (name, phrases) => {
     const subject = OBLIGED.find((row) => row.name === name);
     const row = reflectRow(subject);
     expect(row).toContain(subject.reflect.folder);
     expect(phrases.filter((phrase) => !row.includes(phrase))).toEqual([]);
+  });
+
+  test("Antigravity: reflect discloses collision before approval, checks only the selected scope, and separates edit from load", () => {
+    const row = reflectRow(OBLIGED.find((subject) => subject.name === "Antigravity"));
+    const beforeIdx = row.indexOf("Before approval,");
+    const afterIdx = row.indexOf("After approval,");
+    expect(beforeIdx).toBeGreaterThan(-1);
+    expect(afterIdx).toBeGreaterThan(beforeIdx);
+
+    const beforeApproval = row.slice(beforeIdx, afterIdx);
+    const afterApproval = row.slice(afterIdx);
+
+    expect(beforeApproval).toMatch(/resolve symlinks[^.]*destination directory[^.]*target file[^.]*`SKILL\.md`/i);
+    expect(beforeApproval).toMatch(/show that exact resolved file path/i);
+    expect(beforeApproval).toMatch(/same bare `<skill>` name/i);
+    expect(beforeApproval).toMatch(/routing may still hit the plugin copy/i);
+
+    expect(afterApproval).toMatch(/only when that selected destination does not exist yet/i);
+    expect(afterApproval).toMatch(/Never redirect a project edit into an existing personal copy/i);
+    expect(afterApproval).toMatch(/Edit the confirmed target file directly/i);
+    expect(afterApproval).toMatch(/when later sessions invoke the edited copy[^.]*full `SKILL\.md` path with `read_file`/i);
   });
 });
